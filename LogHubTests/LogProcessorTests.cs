@@ -1,10 +1,12 @@
 using System.Text;
-using LogHub.Filtering;
-using LogHub.Formatting;
+using LogHub.Filters;
 using LogHub.Import;
+using LogHub.Mediation;
+using LogHub.Observing;
 using LogHub.Parsing;
 using LogHub.Processing;
 using LogHub.Sinks;
+using LogHub.Visitors;
 
 namespace LogHubTests;
 
@@ -143,6 +145,46 @@ public class LogProcessorTests
         });
     }
 
-    private static LogProcessor CreateProcessor(ILogImporter importer, LogLevel minLevel, params ILogSink[] sinks) =>
-        new(importer, LogFilters.ByMinLevel(minLevel), new LogFormatter(), sinks);
+    [Test]
+    public void Run_FilteredEntries_DoNotReachStatisticsOrObservers()
+    {
+        var sink = new RecordingSink();
+        var statistics = new StatisticsVisitor();
+        var events = new LogPipelineEvents(new StringWriter());
+        var counter = new ProcessedCounterObserver();
+        events.Subscribe(counter);
+        var filterChain = new FilterChainBuilder(LogLevel.Info, 24 * 365).Build("level");
+        var processor = new LogProcessor(
+            new DirectEntrySource(new InMemoryLogImporter(
+                "[2026-09-15 10:00:01] DEBUG Отладка",
+                "[2026-09-15 10:00:02] INFO Информация")),
+            filterChain,
+            new TextFormatVisitor(),
+            statistics,
+            [sink],
+            events);
+
+        var result = processor.Run();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Written, Is.EqualTo(1));
+            Assert.That(result.Skipped, Is.EqualTo(1));
+            Assert.That(statistics.SimpleCount, Is.EqualTo(1));
+            Assert.That(events.ProcessedCount, Is.EqualTo(1));
+            Assert.That(counter.Count, Is.EqualTo(1));
+        });
+    }
+
+    private static LogProcessor CreateProcessor(ILogImporter importer, LogLevel minLevel, params ILogSink[] sinks)
+    {
+        var filterChain = new FilterChainBuilder(minLevel, 24 * 365).Build("level");
+        return new LogProcessor(
+            new DirectEntrySource(importer),
+            filterChain,
+            new TextFormatVisitor(),
+            new StatisticsVisitor(),
+            sinks,
+            new LogPipelineEvents(new StringWriter()));
+    }
 }

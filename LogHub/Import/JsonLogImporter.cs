@@ -77,47 +77,146 @@ public sealed class JsonLogImporter : LogImporterBase
                 return false;
             }
 
-            if (!root.TryGetProperty("timestamp", out var timestampElement) ||
-                timestampElement.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("level", out var levelElement) ||
-                levelElement.ValueKind != JsonValueKind.String ||
-                !root.TryGetProperty("message", out var messageElement) ||
-                messageElement.ValueKind != JsonValueKind.String)
+            if (!TryReadTimestamp(root, out var timestamp) ||
+                !TryReadLevel(root, out var level))
             {
                 return false;
             }
 
-            var timestampText = timestampElement.GetString();
-            var levelText = levelElement.GetString();
-            var message = messageElement.GetString();
+            var type = ReadType(root);
 
-            if (timestampText is null || levelText is null || message is null)
+            return type switch
             {
-                return false;
-            }
-
-            if (!DateTime.TryParseExact(
-                    timestampText,
-                    "yyyy-MM-dd HH:mm:ss",
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out var timestamp))
-            {
-                return false;
-            }
-
-            if (!LogLevelNames.TryParse(levelText, out var level))
-            {
-                return false;
-            }
-
-            entry = new LogEntry(timestamp, level, message);
-            return true;
+                "exception" => TryReadException(root, timestamp, level, out entry),
+                "metric" => TryReadMetric(root, timestamp, level, out entry),
+                "simple" or null => TryReadSimple(root, timestamp, level, out entry),
+                _ => false
+            };
         }
         catch (JsonException)
         {
             return false;
         }
+    }
+
+    private static bool TryReadTimestamp(JsonElement root, out DateTime timestamp)
+    {
+        timestamp = default;
+
+        if (!root.TryGetProperty("timestamp", out var timestampElement) ||
+            timestampElement.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var timestampText = timestampElement.GetString();
+        return timestampText is not null &&
+               DateTime.TryParseExact(
+                   timestampText,
+                   "yyyy-MM-dd HH:mm:ss",
+                   CultureInfo.InvariantCulture,
+                   DateTimeStyles.None,
+                   out timestamp);
+    }
+
+    private static bool TryReadLevel(JsonElement root, out LogLevel level)
+    {
+        level = default;
+
+        if (!root.TryGetProperty("level", out var levelElement) ||
+            levelElement.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var levelText = levelElement.GetString();
+        return levelText is not null && LogLevelNames.TryParse(levelText, out level);
+    }
+
+    private static string? ReadType(JsonElement root)
+    {
+        if (!root.TryGetProperty("type", out var typeElement) ||
+            typeElement.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        return typeElement.GetString()?.ToLowerInvariant();
+    }
+
+    private static bool TryReadSimple(
+        JsonElement root,
+        DateTime timestamp,
+        LogLevel level,
+        out LogEntry entry)
+    {
+        entry = default!;
+
+        if (!TryReadString(root, "message", out var message))
+        {
+            return false;
+        }
+
+        entry = new SimpleLogEntry(timestamp, level, message);
+        return true;
+    }
+
+    private static bool TryReadException(
+        JsonElement root,
+        DateTime timestamp,
+        LogLevel level,
+        out LogEntry entry)
+    {
+        entry = default!;
+
+        if (!TryReadString(root, "message", out var message) ||
+            !TryReadString(root, "stackTrace", out var stackTrace))
+        {
+            return false;
+        }
+
+        entry = new ExceptionLogEntry(timestamp, level, message, stackTrace);
+        return true;
+    }
+
+    private static bool TryReadMetric(
+        JsonElement root,
+        DateTime timestamp,
+        LogLevel level,
+        out LogEntry entry)
+    {
+        entry = default!;
+
+        if (!TryReadString(root, "metricName", out var name) ||
+            !root.TryGetProperty("metricValue", out var valueElement) ||
+            valueElement.ValueKind != JsonValueKind.Number ||
+            !valueElement.TryGetDouble(out var value))
+        {
+            return false;
+        }
+
+        entry = new MetricLogEntry(timestamp, level, name, value);
+        return true;
+    }
+
+    private static bool TryReadString(JsonElement root, string property, out string value)
+    {
+        value = string.Empty;
+
+        if (!root.TryGetProperty(property, out var element) ||
+            element.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var text = element.GetString();
+        if (text is null)
+        {
+            return false;
+        }
+
+        value = text;
+        return true;
     }
 
     protected override void Close()
