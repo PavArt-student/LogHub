@@ -5,7 +5,8 @@ public enum LogLevel
     Debug,
     Info,
     Warning,
-    Error
+    Error,
+    Critical
 }
 
 public static class LogLevelNames
@@ -26,6 +27,9 @@ public static class LogLevelNames
             case "ERROR":
                 level = LogLevel.Error;
                 return true;
+            case "CRITICAL":
+                level = LogLevel.Critical;
+                return true;
             default:
                 level = default;
                 return false;
@@ -43,6 +47,7 @@ public static class LogLevelNames
         LogLevel.Info => "INFO",
         LogLevel.Warning => "WARN",
         LogLevel.Error => "ERROR",
+        LogLevel.Critical => "CRITICAL",
         _ => throw new ArgumentOutOfRangeException(nameof(level))
     };
 }
