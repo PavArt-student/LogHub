@@ -3,3 +3,7 @@ minLevel=INFO
 profile=console
 output=data/out.log
 source=text
+filters=level,age,dedup
+maxAgeHours=2160
+mediator=on
+overloadThreshold=5

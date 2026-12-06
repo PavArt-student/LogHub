@@ -1,41 +1,53 @@
-using LogHub.Formatting;
-using LogHub.Import;
+using LogHub.Filters;
+using LogHub.Mediation;
+using LogHub.Observing;
 using LogHub.Parsing;
 using LogHub.Sinks;
+using LogHub.Visitors;
 
 namespace LogHub.Processing;
 
 public sealed class LogProcessor
 {
-    private readonly ILogImporter _importer;
-    private readonly Func<LogEntry, bool> _filter;
-    private readonly LogFormatter _formatter;
+    private readonly IEntrySource _source;
+    private readonly ILogFilterHandler _filterChain;
+    private readonly TextFormatVisitor _formatter;
+    private readonly StatisticsVisitor _statistics;
     private readonly IReadOnlyList<ILogSink> _sinks;
+    private readonly LogPipelineEvents _events;
 
     public LogProcessor(
-        ILogImporter importer,
-        Func<LogEntry, bool> filter,
-        LogFormatter formatter,
-        IEnumerable<ILogSink> sinks)
+        IEntrySource source,
+        ILogFilterHandler filterChain,
+        TextFormatVisitor formatter,
+        StatisticsVisitor statistics,
+        IEnumerable<ILogSink> sinks,
+        LogPipelineEvents events)
     {
-        _importer = importer;
-        _filter = filter;
+        _source = source;
+        _filterChain = filterChain;
         _formatter = formatter;
+        _statistics = statistics;
         _sinks = sinks.ToList();
+        _events = events;
     }
 
     public ProcessingResult Run()
     {
-        var entries = _importer.Import();
+        var entries = _source.GetEntries();
         var read = entries.Count;
+        var handled = 0;
         var written = 0;
         var skipped = 0;
 
         foreach (var entry in entries)
         {
-            if (!_filter(entry))
+            handled++;
+
+            if (!_filterChain.Handle(entry))
             {
                 skipped++;
+                _source.ReportBacklog(read - handled);
                 continue;
             }
 
@@ -45,7 +57,11 @@ public sealed class LogProcessor
                 sink.Write(formatted);
             }
 
+            entry.Accept(_statistics);
+            _events.NotifyEntryProcessed(entry);
             written++;
+
+            _source.ReportBacklog(read - handled);
         }
 
         return new ProcessingResult(read, written, skipped);

@@ -84,13 +84,39 @@ public sealed class ServiceGraph
         var configServiceContract = new Node("IConfigService");
         var config = new Node("LogHubConfig");
         var processor = new Node("LogProcessor");
+
+        var entrySource = new Node("IEntrySource");
+        var directEntrySource = new Node("DirectEntrySource");
+        var pipelineMediator = new Node("PipelineMediator");
+        var importerColleague = new Node("IImporterColleague");
         var importer = new Node("ILogImporter");
         var multiEncodingImporter = new Node("MultiEncodingFileImporter");
         var jsonImporter = new Node("JsonLogImporter");
         var lineParser = new Node("LogLineParser");
         var encodingDetector = new Node("EncodingDetector");
-        var formatter = new Node("LogFormatter");
-        var filter = new Node("Func<LogEntry,bool>");
+
+        var filterChain = new Node("ILogFilterHandler");
+        var filterChainBuilder = new Node("FilterChainBuilder");
+        var levelFilter = new Node("LevelFilterHandler");
+        var ageFilter = new Node("AgeFilterHandler");
+        var dedupFilter = new Node("DeduplicationFilterHandler");
+
+        var logEntry = new Node("LogEntry");
+        var simpleEntry = new Node("SimpleLogEntry");
+        var exceptionEntry = new Node("ExceptionLogEntry");
+        var metricEntry = new Node("MetricLogEntry");
+        var visitor = new Node("ILogVisitor");
+        var formatter = new Node("TextFormatVisitor");
+        var statistics = new Node("StatisticsVisitor");
+
+        var events = new Node("LogPipelineEvents");
+        var pushObserver = new Node("ILogPipelineObserver");
+        var pullObserver = new Node("ILogPullObserver");
+        var processedCounter = new Node("ProcessedCounterObserver");
+        var criticalAlert = new Node("CriticalAlertObserver");
+        var consoleObserver = new Node("ConsoleLogObserver");
+        var pullCounter = new Node("PullCounterObserver");
+
         var sink = new Node("ILogSink");
         var consoleSink = new Node("ConsoleLogSink");
         var fileSink = new Node("FileLogSink");
@@ -102,27 +128,72 @@ public sealed class ServiceGraph
         compositionRoot.AddDependency(configService);
         compositionRoot.AddDependency(config);
         compositionRoot.AddDependency(processor);
+        compositionRoot.AddDependency(entrySource);
+        compositionRoot.AddDependency(directEntrySource);
+        compositionRoot.AddDependency(pipelineMediator);
+        compositionRoot.AddDependency(importerColleague);
         compositionRoot.AddDependency(importer);
-        compositionRoot.AddDependency(lineParser);
-        compositionRoot.AddDependency(formatter);
-        compositionRoot.AddDependency(filter);
-        compositionRoot.AddDependency(sink);
-
         compositionRoot.AddDependency(multiEncodingImporter);
         compositionRoot.AddDependency(jsonImporter);
+        compositionRoot.AddDependency(lineParser);
+        compositionRoot.AddDependency(filterChain);
+        compositionRoot.AddDependency(filterChainBuilder);
+        compositionRoot.AddDependency(formatter);
+        compositionRoot.AddDependency(statistics);
+        compositionRoot.AddDependency(events);
+        compositionRoot.AddDependency(processedCounter);
+        compositionRoot.AddDependency(criticalAlert);
+        compositionRoot.AddDependency(consoleObserver);
+        compositionRoot.AddDependency(pullCounter);
+        compositionRoot.AddDependency(sink);
         compositionRoot.AddDependency(consoleSink);
         compositionRoot.AddDependency(fileSink);
 
         configService.AddDependency(configServiceContract);
         config.AddDependency(configServiceContract);
 
-        processor.AddDependency(importer);
-        processor.AddDependency(filter);
+        processor.AddDependency(entrySource);
+        processor.AddDependency(filterChain);
         processor.AddDependency(formatter);
+        processor.AddDependency(statistics);
         processor.AddDependency(sink);
+        processor.AddDependency(events);
 
+        entrySource.AddDependency(directEntrySource);
+        entrySource.AddDependency(pipelineMediator);
+        directEntrySource.AddDependency(importer);
+        pipelineMediator.AddDependency(importerColleague);
+        pipelineMediator.AddDependency(config);
+        importerColleague.AddDependency(importer);
+
+        importer.AddDependency(multiEncodingImporter);
+        importer.AddDependency(jsonImporter);
         multiEncodingImporter.AddDependency(lineParser);
         multiEncodingImporter.AddDependency(encodingDetector);
+
+        filterChain.AddDependency(filterChainBuilder);
+        filterChain.AddDependency(levelFilter);
+        filterChain.AddDependency(ageFilter);
+        filterChain.AddDependency(dedupFilter);
+        filterChainBuilder.AddDependency(config);
+
+        simpleEntry.AddDependency(logEntry);
+        simpleEntry.AddDependency(visitor);
+        exceptionEntry.AddDependency(logEntry);
+        exceptionEntry.AddDependency(visitor);
+        metricEntry.AddDependency(logEntry);
+        metricEntry.AddDependency(visitor);
+        logEntry.AddDependency(visitor);
+
+        formatter.AddDependency(visitor);
+        statistics.AddDependency(visitor);
+
+        events.AddDependency(pushObserver);
+        events.AddDependency(pullObserver);
+        pushObserver.AddDependency(processedCounter);
+        pushObserver.AddDependency(criticalAlert);
+        pushObserver.AddDependency(consoleObserver);
+        pullObserver.AddDependency(pullCounter);
 
         consoleSink.AddDependency(config);
         fileSink.AddDependency(config);

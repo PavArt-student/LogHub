@@ -1,10 +1,12 @@
 using System.Text;
-using LogHub.Filtering;
-using LogHub.Formatting;
+using LogHub.Filters;
 using LogHub.Import;
+using LogHub.Mediation;
+using LogHub.Observing;
 using LogHub.Parsing;
 using LogHub.Processing;
 using LogHub.Sinks;
+using LogHub.Visitors;
 
 namespace LogHubTests.Import;
 
@@ -54,13 +56,23 @@ public class ImporterStrategyTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(parameterTypes, Does.Contain(typeof(ILogImporter)));
+            Assert.That(parameterTypes, Does.Contain(typeof(IEntrySource)));
+            Assert.That(parameterTypes, Does.Not.Contain(typeof(ILogImporter)));
             Assert.That(parameterTypes, Does.Not.Contain(typeof(MultiEncodingFileImporter)));
             Assert.That(parameterTypes, Does.Not.Contain(typeof(JsonLogImporter)));
             Assert.That(parameterTypes, Does.Not.Contain(typeof(InMemoryLogImporter)));
         });
     }
 
-    private static LogProcessor CreateProcessor(ILogImporter importer, ILogSink sink) =>
-        new(importer, LogFilters.ByMinLevel(LogLevel.Debug), new LogFormatter(), [sink]);
+    private static LogProcessor CreateProcessor(ILogImporter importer, ILogSink sink)
+    {
+        var filterChain = new FilterChainBuilder(LogLevel.Debug, 24 * 365).Build("level");
+        return new LogProcessor(
+            new DirectEntrySource(importer),
+            filterChain,
+            new TextFormatVisitor(),
+            new StatisticsVisitor(),
+            [sink],
+            new LogPipelineEvents(new StringWriter()));
+    }
 }

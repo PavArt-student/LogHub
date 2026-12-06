@@ -65,6 +65,58 @@ public class LogHubConfigTests
         });
     }
 
+    [Test]
+    public void From_PipelineKeys_ReadThem()
+    {
+        var config = CreateConfig(
+            ("filters", "level,age,dedup"),
+            ("maxAgeHours", "2160"),
+            ("mediator", "on"),
+            ("overloadThreshold", "5"));
+
+        var result = LogHubConfig.From(config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Filters, Is.EqualTo("level,age,dedup"));
+            Assert.That(result.MaxAgeHours, Is.EqualTo(2160));
+            Assert.That(result.MediatorEnabled, Is.True);
+            Assert.That(result.OverloadThreshold, Is.EqualTo(5));
+        });
+    }
+
+    [Test]
+    public void From_PipelineKeysMissing_UseDefaults()
+    {
+        var config = CreateConfig(("input", "data/sample-utf8.log"));
+
+        var result = LogHubConfig.From(config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Filters, Is.EqualTo("level"));
+            Assert.That(result.MaxAgeHours, Is.EqualTo(720));
+            Assert.That(result.MediatorEnabled, Is.False);
+            Assert.That(result.OverloadThreshold, Is.EqualTo(1000));
+        });
+    }
+
+    [Test]
+    public void From_InvalidNumbers_FallBackToDefaults()
+    {
+        var config = CreateConfig(
+            ("maxAgeHours", "много"),
+            ("overloadThreshold", "много"));
+
+        var result = LogHubConfig.From(config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.MaxAgeHours, Is.EqualTo(720));
+            Assert.That(result.OverloadThreshold, Is.EqualTo(1000));
+        });
+    }
+
     private static ConfigService CreateConfig(params (string Key, string Value)[] values)
     {
         var config = new ConfigService();
